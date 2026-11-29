@@ -23,7 +23,6 @@ namespace ActiveMQ.Artemis.Client.Builders
         public async Task<TransactionCoordinator> CreateAsync(CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            using var _ = cancellationToken.Register(() => _tcs.TrySetCanceled());
 
             var attach = new Attach
             {

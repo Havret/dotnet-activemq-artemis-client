@@ -29,7 +29,6 @@ namespace ActiveMQ.Artemis.Client.Builders
             if (configuration == null) throw new ArgumentNullException(nameof(configuration));
             
             cancellationToken.ThrowIfCancellationRequested();
-            using var _ = cancellationToken.Register(() => _tcs.TrySetCanceled());
 
             var target = new Target
             {
