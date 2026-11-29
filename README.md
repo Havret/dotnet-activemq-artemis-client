@@ -158,6 +158,36 @@ Examples:
 - [ASP.NET Core sample](samples/ArtemisNetClient.Examples.AspNetCore/Startup.cs)
 - [Leader election sample](samples/ArtemisNetClient.Examples.LeaderElection/Startup.cs)
 
+## ⚠️ Breaking Changes in 4.0.0
+
+Version **4.0.0** reworks [automatic recovery](docs/auto-recovery.md). No public API was removed, but your code may need changes, because the **behavior** is different:
+
+|Situation|Before|4.0.0|
+|:-|:-|:-|
+|Accepting, rejecting, or modifying a message whose link was lost, with automatic recovery|`ConsumerClosedException`, or `InvalidOperationException` once the consumer was recovered|`MessageSettlementException`|
+|The broker closes the connection without an error, e.g. on a graceful shutdown|The connection stays closed|The connection is recovered. Only disposing it stops the recovery.|
+|A request-reply request has been sent and the client's links are closed before the reply arrives|The request may hang|`RequestReplyClientClosedException`. The request isn't sent again, as it may have been processed.|
+|A request-reply call is made on closed links|`ProducerClosedException`|With automatic recovery, the request waits for the client to be recovered. Without it, `RequestReplyClientClosedException`.|
+|A DI message handler throws `ConsumerClosedException`|The consumer stops receiving|The consumer keeps receiving|
+|Many producers, consumers, or request-reply clients are created concurrently, with automatic recovery|Created in parallel|Created one at a time on each connection|
+
+If you catch `ConsumerClosedException` around `AcceptAsync`, `Reject`, or `Modify`, catch `MessageSettlementException` as well:
+
+```csharp
+try
+{
+    await consumer.AcceptAsync(message);
+}
+catch (MessageSettlementException)
+{
+    // The consumer keeps working. The message stays unsettled, so the broker may redeliver it.
+}
+```
+
+Request-reply changes affect `ITopologyManager` too, as it's built on top of the request-reply client.
+
+📄 **Please see the [4.0.0 Release Notes](https://github.com/Havret/dotnet-activemq-artemis-client/releases/tag/v4.0.0) for the full list of changes.**
+
 ## ⚠️ Breaking Change in 3.0.0
 
 Version **3.0.0** introduces a **breaking change** to the `IConsumer` API.
