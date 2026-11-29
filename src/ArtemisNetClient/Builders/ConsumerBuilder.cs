@@ -29,7 +29,6 @@ namespace ActiveMQ.Artemis.Client.Builders
         {
             CheckConfiguration(configuration);
             cancellationToken.ThrowIfCancellationRequested();
-            using var _ = cancellationToken.Register(() => _tcs.TrySetCanceled());
 
             var source = new Source
             {
@@ -43,6 +42,9 @@ namespace ActiveMQ.Artemis.Client.Builders
             receiverLink.AddClosedCallback(OnClosed);
             await _tcs.Task.ConfigureAwait(false);
             receiverLink.Closed -= OnClosed;
+
+            // The consumer grants credit as soon as it's constructed, no message may be sent to one nobody is going to use
+            cancellationToken.ThrowIfCancellationRequested();
             return new Consumer(_loggerFactory, receiverLink, _transactionsManager, configuration);
         }
 

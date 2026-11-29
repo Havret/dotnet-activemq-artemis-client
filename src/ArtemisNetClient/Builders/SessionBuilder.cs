@@ -1,5 +1,4 @@
-﻿using System.Threading;
-using System.Threading.Tasks;
+﻿using System.Threading.Tasks;
 using ActiveMQ.Artemis.Client.Exceptions;
 using Amqp;
 using Amqp.Framing;
@@ -20,11 +19,8 @@ namespace ActiveMQ.Artemis.Client.Builders
             _tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         }
 
-        public async Task<Session> CreateAsync(CancellationToken cancellationToken)
+        public async Task<Session> CreateAsync()
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            using var _ = cancellationToken.Register(() => _tcs.TrySetCanceled());
-
             var begin = new Begin
             {
                 IncomingWindow = DefaultWindowSize,
