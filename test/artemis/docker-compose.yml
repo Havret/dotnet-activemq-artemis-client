@@ -2,10 +2,14 @@ version: "3"
 services:
   activemq-artemis:
     container_name: activemq-artemis
-    image: havret/dotnet-activemq-artemis-client-test-broker:2.35.0
+    image: apache/artemis:2.57.0
+    environment:
+      ARTEMIS_USER: artemis
+      ARTEMIS_PASSWORD: artemis
     ports:
       - 5672:5672
       - 8161:8161
       - 80:80
     volumes:
-      - ./broker.xml:/artemis/amq/etc/broker.xml
+      # copied over the generated config when the broker instance is created, recreate it with `up -V` to apply changes
+      - ./broker.xml:/var/lib/artemis-instance/etc-override/broker.xml

@@ -31,7 +31,7 @@ Not covered yet: transactions, message ordering, and `Send` (fire-and-forget, at
 Requires Docker and the .NET 10 SDK. From the repository root:
 
 ```bash
-docker compose -f chaos/docker-compose.yml up -d
+docker compose -f chaos/docker-compose.yml up -d -V
 dotnet build -c Release chaos/ArtemisNetClient.Chaos
 dotnet run -c Release --no-build --project chaos/ArtemisNetClient.Chaos -- --duration 120
 ```

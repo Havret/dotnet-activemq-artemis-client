@@ -25,7 +25,7 @@ For commercial support, contact<br/>
 
 ## Compatibility
 
-The library is tested against **Artemis 2.35.0** ([Jun 16th, 2024](https://artemis.apache.org/components/artemis/download/release-notes-2.35.0)). Most of the features should work with older versions of the broker, but **Topology Management** uses API surface that was introduced in **Artemis 2.14.0**.
+The library is tested against **Artemis 2.57.0** ([Sep 9th, 2026](https://artemis.apache.org/components/artemis/download/release-notes-2.57.0)). Most of the features should work with older versions of the broker, but **Topology Management** uses API surface that was introduced in **Artemis 2.14.0**.
 
 ## Quickstart
 

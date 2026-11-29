@@ -58,7 +58,7 @@ try
 catch (Exception e) when (!interrupted.IsCancellationRequested)
 {
     Console.Error.WriteLine($"The chaos environment isn't ready ({RunContext.Describe(e)}).");
-    Console.Error.WriteLine("Start it with: docker compose -f chaos/docker-compose.yml up -d");
+    Console.Error.WriteLine("Start it with: docker compose -f chaos/docker-compose.yml up -d -V");
     return Report.ExitUnknown;
 }
 
