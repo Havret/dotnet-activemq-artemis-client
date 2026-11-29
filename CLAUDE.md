@@ -34,7 +34,7 @@ dotnet test --filter "FullyQualifiedName~FilterExpressionsSpec"
 Runs workloads through Toxiproxy while injecting network and broker faults, then checks the recorded history against
 the delivery and recovery promises. See `chaos/README.md`.
 ```bash
-docker compose -f chaos/docker-compose.yml up -d
+docker compose -f chaos/docker-compose.yml up -d -V
 dotnet run -c Release --project chaos/ArtemisNetClient.Chaos -- --duration 120
 ```
 

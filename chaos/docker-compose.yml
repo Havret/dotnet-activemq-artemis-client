@@ -2,14 +2,18 @@ name: artemis-chaos
 services:
   artemis:
     container_name: artemis-chaos
-    image: havret/dotnet-activemq-artemis-client-test-broker:2.35.0
+    image: apache/artemis:2.57.0
+    environment:
+      ARTEMIS_USER: artemis
+      ARTEMIS_PASSWORD: artemis
     ports:
       # direct access, used for setup and for the final drain
       - 25672:5672
       # Jolokia, used by the broker-close nemesis
       - 28161:8161
     volumes:
-      - ../test/artemis/broker.xml:/artemis/amq/etc/broker.xml
+      # copied over the generated config when the broker instance is created, recreate it with `up -V` to apply changes
+      - ../test/artemis/broker.xml:/var/lib/artemis-instance/etc-override/broker.xml
   toxiproxy:
     container_name: toxiproxy-chaos
     image: ghcr.io/shopify/toxiproxy:2.9.0
