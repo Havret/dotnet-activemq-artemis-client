@@ -2,7 +2,6 @@
 using System.Threading;
 using System.Threading.Tasks;
 using ActiveMQ.Artemis.Client.Exceptions;
-using ActiveMQ.Artemis.Client.InternalUtilities;
 using Amqp;
 using Amqp.Framing;
 using Microsoft.Extensions.Logging;
@@ -22,16 +21,17 @@ namespace ActiveMQ.Artemis.Client.Builders
 
         public async Task<RequestReplyClient> CreateAsync(RequestReplyClientConfiguration configuration, CancellationToken cancellationToken)
         {
-            var senderLink = await CreateSenderLink(configuration.Address, cancellationToken).ConfigureAwait(false);
-            var (receiverLink, replyToAddress) = await CreateReceiverLink(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            var senderLink = await CreateSenderLink(configuration.Address).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            var (receiverLink, replyToAddress) = await CreateReceiverLink().ConfigureAwait(false);
             configuration.ReplyToAddress = replyToAddress;
             return new RequestReplyClient(_loggerFactory, senderLink, receiverLink, configuration);
         }
 
-        private async Task<SenderLink> CreateSenderLink(string address, CancellationToken cancellationToken)
+        private async Task<SenderLink> CreateSenderLink(string address)
         {
-            var (tcs, ctr) = TaskUtil.CreateTaskCompletionSource<bool>(ref cancellationToken);
-            using var _ = ctr;
+            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var senderLink = new SenderLink(_session, Guid.NewGuid().ToString(), new Target
             {
                 Address = address
@@ -56,10 +56,9 @@ namespace ActiveMQ.Artemis.Client.Builders
             }
         }
 
-        private async Task<(ReceiverLink receiverLink, string address)> CreateReceiverLink(CancellationToken cancellationToken)
+        private async Task<(ReceiverLink receiverLink, string address)> CreateReceiverLink()
         {
-            var (tcs, ctr) = TaskUtil.CreateTaskCompletionSource<string>(ref cancellationToken);
-            using var _ = ctr;
+            var tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             var receiverLink = new ReceiverLink(_session, Guid.NewGuid().ToString(), new Source
             {
                 Dynamic = true

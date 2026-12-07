@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using ActiveMQ.Artemis.Client.Builders;
 using ActiveMQ.Artemis.Client.Exceptions;
+using ActiveMQ.Artemis.Client.InternalUtilities;
 using ActiveMQ.Artemis.Client.MessageIdPolicy;
 using ActiveMQ.Artemis.Client.Transactions;
 using Amqp;
@@ -40,13 +41,13 @@ namespace ActiveMQ.Artemis.Client
             
             try
             {
-                var session = await CreateSession(cancellationToken).ConfigureAwait(false);
-                var rpcClientBuilder = new RequestReplyClientBuilder(_loggerFactory, session);
                 var configuration = new RequestReplyClientConfiguration
                 {
                     Address = "activemq.management"
                 };
-                var requestReplyClient = await rpcClientBuilder.CreateAsync(configuration, cancellationToken).ConfigureAwait(false);
+                var requestReplyClient = await CreateOnNewSession(
+                    session => new RequestReplyClientBuilder(_loggerFactory, session).CreateAsync(configuration, cancellationToken),
+                    cancellationToken).ConfigureAwait(false);
 
                 return new TopologyManager(configuration.ReplyToAddress, requestReplyClient);
             }
@@ -60,49 +61,78 @@ namespace ActiveMQ.Artemis.Client
         {
             CheckState();
 
-            var session = await CreateSession(cancellationToken).ConfigureAwait(false);
-            var consumerBuilder = new ConsumerBuilder(_loggerFactory, _transactionsManager, session);
-            return await consumerBuilder.CreateAsync(configuration, cancellationToken).ConfigureAwait(false);
+            return await CreateOnNewSession(
+                session => new ConsumerBuilder(_loggerFactory, _transactionsManager, session).CreateAsync(configuration, cancellationToken),
+                cancellationToken).ConfigureAwait(false);
         }
 
         public async Task<IProducer> CreateProducerAsync(ProducerConfiguration configuration, CancellationToken cancellationToken)
         {
             CheckState();
 
-            var session = await CreateSession(cancellationToken).ConfigureAwait(false);
-            var producerBuilder = new ProducerBuilder(_loggerFactory, _transactionsManager, session, _messageIdPolicyFactory);
-            return await producerBuilder.CreateAsync(configuration, cancellationToken).ConfigureAwait(false);
+            return await CreateOnNewSession(
+                session => new ProducerBuilder(_loggerFactory, _transactionsManager, session, _messageIdPolicyFactory).CreateAsync(configuration, cancellationToken),
+                cancellationToken).ConfigureAwait(false);
         }
 
         public async Task<IAnonymousProducer> CreateAnonymousProducerAsync(AnonymousProducerConfiguration configuration, CancellationToken cancellationToken)
         {
             CheckState();
 
-            var session = await CreateSession(cancellationToken).ConfigureAwait(false);
-            var producerBuilder = new AnonymousProducerBuilder(_loggerFactory, _transactionsManager, session);
-            return await producerBuilder.CreateAsync(configuration, cancellationToken).ConfigureAwait(false);
+            return await CreateOnNewSession(
+                session => new AnonymousProducerBuilder(_loggerFactory, _transactionsManager, session).CreateAsync(configuration, cancellationToken),
+                cancellationToken).ConfigureAwait(false);
         }
 
         public async Task<IRequestReplyClient> CreateRequestReplyClientAsync(RequestReplyClientConfiguration configuration, CancellationToken cancellationToken = default)
         {
             CheckState();
-            
-            var session = await CreateSession(cancellationToken).ConfigureAwait(false);
-            var requestReplyClientBuilder = new RequestReplyClientBuilder(_loggerFactory, session);
-            return await requestReplyClientBuilder.CreateAsync(configuration, cancellationToken).ConfigureAwait(false);
+
+            return await CreateOnNewSession(
+                session => new RequestReplyClientBuilder(_loggerFactory, session).CreateAsync(configuration, cancellationToken),
+                cancellationToken).ConfigureAwait(false);
         }
 
-        internal async Task<TransactionCoordinator> CreateTransactionCoordinator(CancellationToken cancellationToken)
+        internal Task<TransactionCoordinator> CreateTransactionCoordinator(CancellationToken cancellationToken)
         {
-            var session = await CreateSession(cancellationToken).ConfigureAwait(false);
-            var transactionCoordinatorBuilder = new TransactionCoordinatorBuilder(session);
-            return await transactionCoordinatorBuilder.CreateAsync(cancellationToken).ConfigureAwait(false);
+            return CreateOnNewSession(
+                session => new TransactionCoordinatorBuilder(session).CreateAsync(cancellationToken),
+                cancellationToken);
         }
 
-        private Task<Session> CreateSession(CancellationToken cancellationToken)
+        /// <summary>
+        /// Creates the links on a session of their own. The caller can stop waiting at any time, but the exchange with the
+        /// broker is carried on, and the session is ended only once it's over. Artemis doesn't cope with a session ended
+        /// while it still owes an answer to a begin or an attach: it closes the connection, or stops responding on it.
+        /// </summary>
+        private async Task<T> CreateOnNewSession<T>(Func<Session, Task<T>> create, CancellationToken cancellationToken)
         {
-            var sessionBuilder = new SessionBuilder(_connection);
-            return sessionBuilder.CreateAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var handover = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var registration = cancellationToken.Register(() => handover.TrySetCanceled(cancellationToken));
+            _ = CreateAndHandOver(create, handover);
+            return await handover.Task.ConfigureAwait(false);
+        }
+
+        private async Task CreateAndHandOver<T>(Func<Session, Task<T>> create, TaskCompletionSource<T> handover)
+        {
+            Session session = null;
+            try
+            {
+                session = await new SessionBuilder(_connection).CreateAsync().ConfigureAwait(false);
+                var result = await create(session).ConfigureAwait(false);
+                if (!handover.TrySetResult(result))
+                {
+                    // The caller gave up in the meantime, nobody is going to use it
+                    session.Abandon();
+                }
+            }
+            catch (Exception e)
+            {
+                session?.Abandon();
+                handover.TrySetException(e);
+            }
         }
 
         private void CheckState()

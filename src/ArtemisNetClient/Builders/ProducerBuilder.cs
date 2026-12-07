@@ -34,7 +34,6 @@ namespace ActiveMQ.Artemis.Client.Builders
             if (string.IsNullOrWhiteSpace(configuration.Address)) throw new ArgumentNullException(nameof(configuration.Address), "The address cannot be empty.");
 
             cancellationToken.ThrowIfCancellationRequested();
-            using var _ = cancellationToken.Register(() => _tcs.TrySetCanceled());
 
             var target = new Target
             {
